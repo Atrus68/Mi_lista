@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis tareas</title>
+    <link rel="stylesheet" href="fonts.css">
+    <link rel="stylesheet" href="tailwind.css">
+
+    <style>
+        /* Fuente base y transiciones de tema */
+        html, body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        /* Escala 1.5x para todo el texto de la app (excepto título h1 y línea de versión) */
+        .app-scale {
+            font-size: 1.5rem;
+            line-height: 1.4;
+        }
+
+        /* Título principal "Mis tareas" 1.2 veces más grande que un título normal */
+        .app-title {
+            font-size: clamp(2.4rem, 5vw, 3.6rem);
+            line-height: 1.1;
+        }
+
+        /* Línea de versión exacta a 1.2rem */
+        .version-line {
+            font-size: 1.2rem !important;
+            line-height: 1.4;
+        }
+
+        /* Animación de entrada para nuevas tareas */
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px) scale(0.98);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .task-enter {
+            animation: slideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Animación del modal de confirmación */
+        @keyframes modalPop {
+            from {
+                opacity: 0;
+                transform: scale(0.94);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .modal-pop {
+            animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Tachado únicamente sobre las palabras de la tarea */
+        .task-text {
+            transition: color 0.2s ease;
+        }
+
+        .task-completed .task-text {
+            text-decoration: line-through;
+            text-decoration-thickness: 2px;
+        }
+
+        /* Checkbox personalizado con color #166A94 */
+        .custom-checkbox input:checked + div {
+            background-color: #166A94;
+            border-color: #166A94;
+        }
+
+        .custom-checkbox input:checked + div svg {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        /* Scrollbar sutil */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(22, 106, 148, 0.25);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(22, 106, 148, 0.45);
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-[#e8f4fa] via-white to-[#f2f9fc] dark:from-slate-950 dark:via-slate-900 dark:to-[#0a2533] text-slate-800 dark:text-slate-100 flex flex-col items-center py-6 px-4 sm:py-10">
+
+    <!-- Contenedor principal -->
+    <main class="app-scale w-full max-w-4xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl rounded-3xl shadow-xl shadow-[#166A94]/10 dark:shadow-black/40 border border-white/70 dark:border-slate-800 p-5 sm:p-8 transition-all">
+
+        <!-- Encabezado sin saludo -->
+        <header class="flex flex-col gap-5 mb-7">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h1 class="app-title font-bold tracking-tight text-slate-900 dark:text-white">
+                        Mis tareas
+                    </h1>
+                    <!-- Fecha actual fija (siempre la fecha real de hoy) -->
+                    <p id="current-date" class="text-[1.25rem] sm:text-[1.4rem] text-slate-500 dark:text-slate-400 mt-1.5">
+                        Cargando fecha...
+                    </p>
+                </div>
+
+                <!-- Botón de Modo Claro / Oscuro -->
+                <button
+                    id="theme-toggle"
+                    type="button"
+                    aria-label="Cambiar tema"
+                    class="p-3.5 rounded-2xl bg-slate-100 hover:bg-[#e8f4fa] dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors focus:outline-none focus:ring-2 focus:ring-[#166A94] shrink-0"
+                >
+                    <!-- Icono Sol (visible en modo oscuro) -->
+                    <svg id="sun-icon" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                    </svg>
+                    <!-- Icono Luna (visible en modo claro) -->
+                    <svg id="moon-icon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Selector de Calendario compacto -->
+            <div class="bg-[#166A94]/[0.06] dark:bg-[#166A94]/15 rounded-2xl p-3.5 border border-[#166A94]/20 dark:border-[#166A94]/35 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    <button
+                        id="prev-day-btn"
+                        type="button"
+                        aria-label="Día anterior"
+                        class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-[#e8f4fa] dark:hover:bg-slate-700 hover:text-[#166A94] transition-colors focus:outline-none focus:ring-2 focus:ring-[#166A94]"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path>
+                        </svg>
+                    </button>
+
+                    <input
+                        type="date"
+                        id="date-picker"
+                        aria-label="Seleccionar fecha"
+                        class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-[1.25rem] sm:text-[1.35rem] font-medium focus:outline-none focus:ring-2 focus:ring-[#166A94] cursor-pointer"
+                    >
+
+                    <button
+                        id="next-day-btn"
+                        type="button"
+                        aria-label="Día siguiente"
+                        class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-[#e8f4fa] dark:hover:bg-slate-700 hover:text-[#166A94] transition-colors focus:outline-none focus:ring-2 focus:ring-[#166A94]"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <button
+                    id="today-btn"
+                    type="button"
+                    class="px-5 py-2 rounded-xl bg-[#166A94] hover:bg-[#125678] active:scale-95 text-white text-[1.2rem] sm:text-[1.3rem] font-medium transition-all shadow-sm focus:outline-none focus:ring-2 focus:ring-[#166A94]"
+                >
+                    Hoy
+                </button>
+            </div>
+
+            <!-- Barra de progreso diario con degradado progresivo desde #166A94 -->
+            <div class="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-100 dark:border-slate-700/50">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[1.2rem] sm:text-[1.35rem] mb-2.5">
+                    <span class="font-medium text-slate-700 dark:text-slate-200">Progreso del día</span>
+                    <div class="flex items-center gap-2.5">
+                        <span id="progress-count" class="text-slate-500 dark:text-slate-400">0 de 0 completadas</span>
+                        <span
+                            id="progress-percent"
+                            class="font-bold text-[#166A94] dark:text-[#4da3cf] bg-[#166A94]/10 dark:bg-[#166A94]/25 px-3 py-0.5 rounded-lg transition-colors duration-300"
+                        >
+                            0%
+                        </span>
+                    </div>
+                </div>
+                <div class="w-full h-3.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                    <div
+                        id="progress-bar"
+                        class="h-full rounded-full transition-all duration-500 ease-out"
+                        style="width: 0%; background: linear-gradient(90deg, #166A94 0%, #166A94 100%);"
+                    ></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Formulario para añadir nuevas tareas (teclado o micrófono del teclado) -->
+        <form id="task-form" class="mb-6">
+            <div class="flex flex-col sm:flex-row gap-3">
+                <div class="relative flex-1 flex items-center">
+                    <input
+                        type="text"
+                        id="task-input"
+                        placeholder="¿Qué necesitas hacer?"
+                        autocomplete="off"
+                        inputmode="text"
+                        autocapitalize="sentences"
+                        enterkeyhint="send"
+                        class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#166A94] focus:border-transparent transition-all text-[1.3rem] sm:text-[1.45rem]"
+                    >
+                </div>
+
+                <div class="flex gap-2.5">
+                    <select
+                        id="priority-select"
+                        aria-label="Prioridad de la tarea"
+                        class="px-3.5 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[1.25rem] sm:text-[1.35rem] font-medium focus:outline-none focus:ring-2 focus:ring-[#166A94] cursor-pointer transition-all"
+                    >
+                        <option value="baja">🟢 Baja</option>
+                        <option value="media" selected>🟡 Media</option>
+                        <option value="alta">🔴 Alta</option>
+                    </select>
+
+                    <button
+                        type="submit"
+                        class="flex-1 sm:flex-none px-6 py-3.5 rounded-2xl bg-[#166A94] hover:bg-[#125678] active:scale-95 text-white font-semibold text-[1.25rem] sm:text-[1.4rem] shadow-lg shadow-[#166A94]/25 flex items-center justify-center gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-[#166A94] focus:ring-offset-2 dark:focus:ring-offset-slate-900"
+                    >
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
+                        </svg>
+                        <span>Añadir</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <!-- Barra de ordenación y botón estilizado Limpiar completadas -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <select
+                id="sort-select"
+                aria-label="Ordenar tareas"
+                class="px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[1.15rem] sm:text-[1.3rem] font-medium focus:outline-none focus:ring-2 focus:ring-[#166A94] cursor-pointer transition-all"
+            >
+                <option value="priority-desc" selected>Prioridad: Alta → Baja</option>
+                <option value="priority-asc">Prioridad: Baja → Alta</option>
+                <option value="newest">Más reciente</option>
+            </select>
+
+            <button
+                id="clear-completed"
+                type="button"
+                class="px-4 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/50 text-[1.15rem] sm:text-[1.3rem] font-medium flex items-center gap-2 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-rose-50 dark:disabled:hover:bg-rose-950/40 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            >
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+                <span>Limpiar completadas</span>
+            </button>
+        </div>
+
+        <!-- Lista de tareas -->
+        <ul id="task-list" class="flex flex-col gap-3 min-h-[120px]"></ul>
+
+        <!-- Estado vacío -->
+        <div id="empty-state" class="hidden flex-col items-center justify-center py-12 text-center">
+            <div class="w-20 h-20 mb-4 rounded-2xl bg-[#166A94]/10 dark:bg-[#166A94]/25 flex items-center justify-center text-[#166A94] dark:text-[#4da3cf]">
+                <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+            </div>
+            <h3 class="text-[1.45rem] font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                ¡Todo despejado!
+            </h3>
+            <p class="text-[1.2rem] text-slate-500 dark:text-slate-400 max-w-md">
+                No tienes tareas para este día. Añade una nueva tarea arriba para empezar.
+            </p>
+        </div>
+    </main>
+
+    <!-- Modal de confirmación antes de eliminar -->
+    <div
+        id="confirm-modal"
+        class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+    >
+        <div class="modal-pop w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-3.5 mb-4">
+                <div class="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-500 flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                </div>
+                <h2 id="modal-title" class="text-[1.5rem] font-bold text-slate-900 dark:text-white">
+                    ¿Eliminar tarea?
+                </h2>
+            </div>
+
+            <p id="modal-message" class="text-[1.2rem] text-slate-600 dark:text-slate-300 mb-6 leading-relaxed">
+                Esta acción no se puede deshacer.
+            </p>
+
+            <div class="flex items-center justify-end gap-3">
+                <button
+                    id="modal-cancel"
+                    type="button"
+                    class="px-5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[1.2rem] font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#166A94]"
+                >
+                    Cancelar
+                </button>
+                <button
+                    id="modal-confirm"
+                    type="button"
+                    class="px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-[1.2rem] font-semibold shadow-md shadow-rose-500/20 transition-all focus:outline-none focus:ring-2 focus:ring-rose-500"
+                >
+                    Eliminar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificación tipo Toast -->
+    <div
+        id="toast"
+        class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-5 py-2.5 rounded-full text-[1.2rem] font-medium shadow-xl opacity-0 pointer-events-none transition-all duration-300 translate-y-4 z-50"
+    >
+        Acción realizada
+    </div>
+
+    <!-- Pie de página con línea de versión exacta a 1.2rem -->
+    <footer class="mt-8 text-center text-slate-500 dark:text-slate-400">
+        <p class="version-line font-medium tracking-wide">Versión 1.0   •   23/12/26</p>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Referencias al DOM ---
+            const currentDateEl = document.getElementById('current-date');
+            const themeToggle = document.getElementById('theme-toggle');
+            const sunIcon = document.getElementById('sun-icon');
+            const moonIcon = document.getElementById('moon-icon');
+
+            const datePicker = document.getElementById('date-picker');
+            const prevDayBtn = document.getElementById('prev-day-btn');
+            const nextDayBtn = document.getElementById('next-day-btn');
+            const todayBtn = document.getElementById('today-btn');
+
+            const progressCountEl = document.getElementById('progress-count');
+            const progressPercentEl = document.getElementById('progress-percent');
+            const progressBarEl = document.getElementById('progress-bar');
+
+            const taskForm = document.getElementById('task-form');
+            const taskInput = document.getElementById('task-input');
+            const prioritySelect = document.getElementById('priority-select');
+            const sortSelect = document.getElementById('sort-select');
+            const clearCompletedBtn = document.getElementById('clear-completed');
+            const taskListEl = document.getElementById('task-list');
+            const emptyStateEl = document.getElementById('empty-state');
+
+            const confirmModal = document.getElementById('confirm-modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalMessage = document.getElementById('modal-message');
+            const modalCancel = document.getElementById('modal-cancel');
+            const modalConfirm = document.getElementById('modal-confirm');
+
+            const toastEl = document.getElementById('toast');
+
+            // --- Claves de localStorage ---
+            const STORAGE_KEY_TASKS = 'mis_tareas_v1';
+            const STORAGE_KEY_THEME = 'mis_tareas_theme_v1';
+
+            // --- Utilidades de Fecha ---
+            function toISODate(date) {
+                const y = date.getFullYear();
+                const m = String(date.getMonth() + 1).padStart(2, '0');
+                const d = String(date.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+
+            function formatDisplayDate(date) {
+                const dias = [
+                    'Domingo', 'Lunes', 'Martes', 'Miércoles',
+                    'Jueves', 'Viernes', 'Sábado'
+                ];
+                const dayName = dias[date.getDay()];
+                const d = String(date.getDate()).padStart(2, '0');
+                const m = String(date.getMonth() + 1).padStart(2, '0');
+                const y = date.getFullYear();
+                return `${dayName} ${d}/${m}/${y}`;
+            }
+
+            function shiftDate(isoDate, deltaDays) {
+                const [y, m, d] = isoDate.split('-').map(Number);
+                const dateObj = new Date(y, m - 1, d);
+                dateObj.setDate(dateObj.getDate() + deltaDays);
+                return toISODate(dateObj);
+            }
+
+            // --- Capitalizar la primera letra de cada línea ---
+            function capitalizeLines(str) {
+                if (!str) return '';
+                return str
+                    .split('\n')
+                    .map(line => {
+                        const match = line.match(/^(\s*)(\S)(.*)$/);
+                        if (!match) return line;
+                        return match[1] + match[2].toUpperCase() + match[3];
+                    })
+                    .join('\n');
+            }
+
+            // --- Escapar HTML para evitar inyecciones ---
+            function escapeHTML(str) {
+                const div = document.createElement('div');
+                div.textContent = str;
+                return div.innerHTML;
+            }
+
+            // --- Estado de la aplicación ---
+            const todayISO = toISODate(new Date());
+            let selectedDate = todayISO;
+            let currentSort = 'priority-desc';
+            let tasks = [];
+            let pendingConfirmAction = null;
+            let toastTimeout = null;
+
+            const defaultTasks = [
+                {
+                    id: 'demo-1',
+                    text: 'Revisar los objetivos principales del día',
+                    priority: 'alta',
+                    completed: false,
+                    date: todayISO,
+                    createdAt: Date.now()
+                },
+                {
+                    id: 'demo-2',
+                    text: 'Organizar el espacio de trabajo',
+                    priority: 'media',
+                    completed: false,
+                    date: todayISO,
+                    createdAt: Date.now() - 1000
+                },
+                {
+                    id: 'demo-3',
+                    text: 'Tomar un descanso y beber agua',
+                    priority: 'baja',
+                    completed: true,
+                    date: todayISO,
+                    createdAt: Date.now() - 2000
+                }
+            ];
+
+            // --- Fecha fija en cabecera ---
+            function updateHeaderDate() {
+                currentDateEl.textContent = formatDisplayDate(new Date());
+            }
+
+            // --- Tema Claro / Oscuro ---
+            function initTheme() {
+                const saved = localStorage.getItem(STORAGE_KEY_THEME);
+                const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (saved === 'dark' || (!saved && prefersDark)) {
+                    document.documentElement.classList.add('dark');
+                    sunIcon.classList.remove('hidden');
+                    moonIcon.classList.add('hidden');
+                } else {
+                    document.documentElement.classList.remove('dark');
+                    sunIcon.classList.add('hidden');
+                    moonIcon.classList.remove('hidden');
+                }
+            }
+
+            themeToggle.addEventListener('click', () => {
+                const isDark = document.documentElement.classList.toggle('dark');
+                localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light');
+                sunIcon.classList.toggle('hidden', !isDark);
+                moonIcon.classList.toggle('hidden', isDark);
+            });
+
+            // --- Persistencia ---
+            function loadTasks() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY_TASKS);
+                    if (raw === null) {
+                        tasks = [...defaultTasks];
+                        saveTasks();
+                    } else {
+                        const parsed = JSON.parse(raw);
+                        tasks = Array.isArray(parsed)
+                            ? parsed.map(t => ({
+                                ...t,
+                                text: capitalizeLines(String(t.text || '')),
+                                date: t.date || todayISO
+                            }))
+                            : [];
+                    }
+                } catch (err) {
+                    console.error('Error al cargar tareas:', err);
+                    tasks = [];
+                }
+            }
+
+            function saveTasks() {
+                try {
+                    localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+                } catch (err) {
+                    console.error('Error al guardar tareas:', err);
+                }
+            }
+
+            // --- Notificación Toast ---
+            function showToast(message) {
+                toastEl.textContent = message;
+                toastEl.classList.remove('opacity-0', 'translate-y-4');
+                toastEl.classList.add('opacity-100', 'translate-y-0');
+
+                clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => {
+                    toastEl.classList.remove('opacity-100', 'translate-y-0');
+                    toastEl.classList.add('opacity-0', 'translate-y-4');
+                }, 2600);
+            }
+
+            // --- Modal de confirmación personalizado ---
+            function openConfirmModal(title, message, onConfirm) {
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+                pendingConfirmAction = onConfirm;
+                confirmModal.classList.remove('hidden');
+            }
+
+            function closeConfirmModal() {
+                confirmModal.classList.add('hidden');
+                pendingConfirmAction = null;
+            }
+
+            modalCancel.addEventListener('click', closeConfirmModal);
+            modalConfirm.addEventListener('click', () => {
+                if (typeof pendingConfirmAction === 'function') {
+                    pendingConfirmAction();
+                }
+                closeConfirmModal();
+            });
+            confirmModal.addEventListener('click', (e) => {
+                if (e.target === confirmModal) closeConfirmModal();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !confirmModal.classList.contains('hidden')) {
+                    closeConfirmModal();
+                }
+            });
+
+            // --- Degradado progresivo partiendo de #166A94 y aclarando hacia #9ee3c8 ---
+            function hexToRgb(hex) {
+                const clean = hex.replace('#', '');
+                const num = parseInt(clean, 16);
+                return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+            }
+
+            function interpolateHex(hexA, hexB, t) {
+                const clamped = Math.max(0, Math.min(1, t));
+                const [r1, g1, b1] = hexToRgb(hexA);
+                const [r2, g2, b2] = hexToRgb(hexB);
+                const r = Math.round(r1 + (r2 - r1) * clamped);
+                const g = Math.round(g1 + (g2 - g1) * clamped);
+                const b = Math.round(b1 + (b2 - b1) * clamped);
+                return `rgb(${r}, ${g}, ${b})`;
+            }
+
+            function getProgressGradient(percent) {
+                const t = Math.max(0, Math.min(1, percent / 100));
+                const stops = ['#166A94', '#2b8cb0', '#48a9b8', '#72c8b8', '#9ee3c8'];
+                const scaled = t * (stops.length - 1);
+                const idx = Math.min(stops.length - 2, Math.floor(scaled));
+                const localT = scaled - idx;
+
+                // El inicio siempre es exactamente #166A94 y el extremo se aclara progresivamente
+                const startColor = '#166A94';
+                const endColor = t === 0
+                    ? '#166A94'
+                    : interpolateHex(stops[idx], stops[idx + 1], localT);
+
+                return `linear-gradient(90deg, ${startColor} 0%, ${endColor} 100%)`;
+            }
+
+            // --- Actualizar barra de progreso ---
+            function updateProgress() {
+                const dayTasks = tasks.filter(t => t.date === selectedDate);
+                const total = dayTasks.length;
+                const completed = dayTasks.filter(t => t.completed).length;
+                const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+
+                progressCountEl.textContent = `${completed} de ${total} completadas`;
+                progressPercentEl.textContent = `${percent}%`;
+                progressBarEl.style.width = `${percent}%`;
+                progressBarEl.style.background = getProgressGradient(percent);
+
+                if (total > 0 && percent === 100) {
+                    progressPercentEl.classList.remove('text-[#166A94]', 'dark:text-[#4da3cf]', 'bg-[#166A94]/10', 'dark:bg-[#166A94]/25');
+                    progressPercentEl.classList.add('text-[#226f5e]', 'dark:text-[#9ee3c8]', 'bg-[#e3f7f0]', 'dark:bg-[#48a9b8]/25');
+                } else {
+                    progressPercentEl.classList.remove('text-[#226f5e]', 'dark:text-[#9ee3c8]', 'bg-[#e3f7f0]', 'dark:bg-[#48a9b8]/25');
+                    progressPercentEl.classList.add('text-[#166A94]', 'dark:text-[#4da3cf]', 'bg-[#166A94]/10', 'dark:bg-[#166A94]/25');
+                }
+
+                clearCompletedBtn.disabled = completed === 0;
+            }
+
+            // --- Estilo de la etiqueta de prioridad ---
+            function getPriorityBadge(priority, isCompleted) {
+                const labelMap = {
+                    alta: 'Alta',
+                    media: 'Media',
+                    baja: 'Baja'
+                };
+                const label = labelMap[priority] || 'Media';
+
+                if (isCompleted) {
+                    return {
+                        label,
+                        dot: 'bg-slate-400 dark:bg-slate-500',
+                        classes: 'bg-transparent text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 font-normal'
+                    };
+                }
+
+                switch (priority) {
+                    case 'alta':
+                        return {
+                            label: 'Alta',
+                            dot: 'bg-rose-500',
+                            classes: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 border-rose-200/70 dark:border-rose-800/40 font-medium'
+                        };
+                    case 'baja':
+                        return {
+                            label: 'Baja',
+                            dot: 'bg-emerald-500',
+                            classes: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-800/40 font-medium'
+                        };
+                    default:
+                        return {
+                            label: 'Media',
+                            dot: 'bg-amber-500',
+                            classes: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400 border-amber-200/70 dark:border-amber-800/40 font-medium'
+                        };
+                }
+            }
+
+            // --- Ordenar tareas: pendientes primero, completadas al final ---
+            function sortTasks(list) {
+                const weight = { alta: 3, media: 2, baja: 1 };
+                return [...list].sort((a, b) => {
+                    if (a.completed !== b.completed) {
+                        return a.completed ? 1 : -1;
+                    }
+                    if (currentSort === 'priority-desc') {
+                        const diff = (weight[b.priority] || 2) - (weight[a.priority] || 2);
+                        return diff !== 0 ? diff : b.createdAt - a.createdAt;
+                    }
+                    if (currentSort === 'priority-asc') {
+                        const diff = (weight[a.priority] || 2) - (weight[b.priority] || 2);
+                        return diff !== 0 ? diff : b.createdAt - a.createdAt;
+                    }
+                    return b.createdAt - a.createdAt;
+                });
+            }
+
+            // --- Renderizar tareas del día seleccionado ---
+            function renderTasks() {
+                datePicker.value = selectedDate;
+                taskListEl.innerHTML = '';
+
+                const dayTasks = sortTasks(tasks.filter(t => t.date === selectedDate));
+
+                if (dayTasks.length === 0) {
+                    taskListEl.classList.add('hidden');
+                    emptyStateEl.classList.remove('hidden');
+                    emptyStateEl.classList.add('flex');
+                } else {
+                    taskListEl.classList.remove('hidden');
+                    emptyStateEl.classList.add('hidden');
+                    emptyStateEl.classList.remove('flex');
+
+                    dayTasks.forEach(task => {
+                        taskListEl.appendChild(createTaskElement(task));
+                    });
+                }
+
+                updateProgress();
+            }
+
+            // --- Crear elemento HTML de cada tarea ---
+            function createTaskElement(task) {
+                const li = document.createElement('li');
+                li.className = `task-enter group flex items-center gap-3.5 p-4 rounded-2xl bg-slate-50/85 dark:bg-slate-800/55 border border-slate-100 dark:border-slate-700/60 hover:border-[#166A94]/40 dark:hover:border-[#4da3cf]/40 transition-all duration-200 ${task.completed ? 'task-completed' : ''}`;
+                li.dataset.id = task.id;
+
+                const priority = getPriorityBadge(task.priority, task.completed);
+                const formattedText = capitalizeLines(task.text);
+
+                li.innerHTML = `
+                    <label class="custom-checkbox relative flex items-center cursor-pointer shrink-0 p-1">
+                        <input type="checkbox" class="sr-only toggle-checkbox" ${task.completed ? 'checked' : ''} aria-label="Marcar tarea como completada">
+                        <div class="w-7 h-7 rounded-full border-2 border-slate-300 dark:border-slate-600 flex items-center justify-center transition-all duration-200 group-hover:border-[#166A94]">
+                            <svg class="w-4 h-4 text-white transform scale-0 opacity-0 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                        </div>
+                    </label>
+
+                    <div class="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                        <span class="task-text text-[1.3rem] sm:text-[1.45rem] font-medium break-words leading-snug ${task.completed ? 'text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'}">${escapeHTML(formattedText)}</span>
+                        <span class="inline-flex items-center gap-1.5 self-start sm:self-auto px-2.5 py-0.5 rounded-full text-[1.05rem] border shrink-0 transition-colors ${priority.classes}">
+                            <span class="w-2 h-2 rounded-full ${priority.dot}"></span>
+                            ${priority.label}
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                        <button type="button" class="edit-btn p-2.5 rounded-xl text-slate-400 hover:text-[#166A94] hover:bg-[#166A94]/10 dark:hover:bg-[#166A94]/25 dark:hover:text-[#4da3cf] transition-colors" aria-label="Editar tarea">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                            </svg>
+                        </button>
+                        <button type="button" class="delete-btn p-2.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 transition-colors" aria-label="Eliminar tarea">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                    </div>
+                `;
+
+                li.querySelector('.toggle-checkbox').addEventListener('change', () => toggleTask(task.id));
+                li.querySelector('.edit-btn').addEventListener('click', () => startInlineEdit(li, task));
+                li.querySelector('.delete-btn').addEventListener('click', () => {
+                    openConfirmModal(
+                        '¿Eliminar tarea?',
+                        `Se eliminará "${capitalizeLines(task.text)}". Esta acción no se puede deshacer.`,
+                        () => deleteTask(task.id)
+                    );
+                });
+
+                return li;
+            }
+
+            // --- Edición en línea ---
+            function startInlineEdit(li, task) {
+                const textContainer = li.querySelector('.task-text').parentElement;
+                const currentText = capitalizeLines(task.text);
+
+                textContainer.innerHTML = `
+                    <input
+                        type="text"
+                        class="edit-input w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border-2 border-[#166A94] text-slate-800 dark:text-white text-[1.3rem] sm:text-[1.45rem] focus:outline-none"
+                        value="${escapeHTML(currentText)}"
+                    >
+                `;
+
+                const input = textContainer.querySelector('.edit-input');
+                input.focus();
+                input.setSelectionRange(input.value.length, input.value.length);
+
+                input.addEventListener('input', () => {
+                    const pos = input.selectionStart;
+                    const capitalized = capitalizeLines(input.value);
+                    if (capitalized !== input.value) {
+                        input.value = capitalized;
+                        input.setSelectionRange(pos, pos);
+                    }
+                });
+
+                let finished = false;
+                const saveEdit = () => {
+                    if (finished) return;
+                    finished = true;
+                    const newText = capitalizeLines(input.value.trim());
+                    if (newText && newText !== currentText) {
+                        task.text = newText;
+                        saveTasks();
+                        showToast('Tarea actualizada');
+                    }
+                    renderTasks();
+                };
+
+                input.addEventListener('blur', saveEdit);
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        input.blur();
+                    } else if (e.key === 'Escape') {
+                        finished = true;
+                        renderTasks();
+                    }
+                });
+            }
+
+            // --- Operaciones CRUD ---
+            function addTask(text, priority) {
+                const cleanText = capitalizeLines(text.trim());
+                if (!cleanText) return;
+
+                const newTask = {
+                    id: 'task-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                    text: cleanText,
+                    priority,
+                    completed: false,
+                    date: selectedDate,
+                    createdAt: Date.now()
+                };
+
+                tasks.unshift(newTask);
+                saveTasks();
+                renderTasks();
+                showToast('Tarea añadida');
+            }
+
+            function toggleTask(id) {
+                const task = tasks.find(t => t.id === id);
+                if (task) {
+                    task.completed = !task.completed;
+                    saveTasks();
+                    renderTasks();
+                }
+            }
+
+            function deleteTask(id) {
+                tasks = tasks.filter(t => t.id !== id);
+                saveTasks();
+                renderTasks();
+                showToast('Tarea eliminada');
+            }
+
+            // --- Event Listeners ---
+            taskInput.addEventListener('input', (e) => {
+                // Solo al teclear la primera letra: reescribir el campo mientras
+                // dicta el teclado puede cortar o duplicar el texto
+                if (!e.isComposing && e.inputType === 'insertText' && taskInput.value.length === 1) {
+                    taskInput.value = capitalizeLines(taskInput.value);
+                }
+            });
+
+            taskForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                // Cerrar el teclado termina el dictado antes de leer el texto
+                taskInput.blur();
+                const text = taskInput.value.trim();
+                if (!text) {
+                    taskInput.focus();
+                    return;
+                }
+                addTask(text, prioritySelect.value);
+                taskInput.value = '';
+                // Segundo borrado por si el teclado vuelve a escribir el texto con retraso
+                setTimeout(() => { taskInput.value = ''; }, 150);
+            });
+
+            sortSelect.addEventListener('change', () => {
+                currentSort = sortSelect.value;
+                renderTasks();
+            });
+
+            datePicker.addEventListener('change', () => {
+                if (datePicker.value) {
+                    selectedDate = datePicker.value;
+                    renderTasks();
+                }
+            });
+
+            prevDayBtn.addEventListener('click', () => {
+                selectedDate = shiftDate(selectedDate, -1);
+                renderTasks();
+            });
+
+            nextDayBtn.addEventListener('click', () => {
+                selectedDate = shiftDate(selectedDate, 1);
+                renderTasks();
+            });
+
+            todayBtn.addEventListener('click', () => {
+                selectedDate = todayISO;
+                renderTasks();
+            });
+
+            clearCompletedBtn.addEventListener('click', () => {
+                const completedCount = tasks.filter(t => t.date === selectedDate && t.completed).length;
+                if (completedCount === 0) return;
+
+                openConfirmModal(
+                    '¿Limpiar tareas completadas?',
+                    `Se eliminarán ${completedCount} ${completedCount === 1 ? 'tarea completada' : 'tareas completadas'} de este día.`,
+                    () => {
+                        tasks = tasks.filter(t => !(t.date === selectedDate && t.completed));
+                        saveTasks();
+                        renderTasks();
+                        showToast(`${completedCount} ${completedCount === 1 ? 'tarea eliminada' : 'tareas eliminadas'}`);
+                    }
+                );
+            });
+
+            // --- Inicialización ---
+            updateHeaderDate();
+            initTheme();
+            loadTasks();
+            renderTasks();
+        });
+    </script>
+</body>
+</html>
